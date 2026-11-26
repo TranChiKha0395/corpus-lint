@@ -10,6 +10,8 @@ from corpus_lint.engine import LintEngine
 from corpus_lint.rules import (
     DuplicateContentRule,
     EmptyDocumentRule,
+    FrontmatterRule,
+    JsonlIntegrityRule,
     OversizedChunkRule,
     PiiLeakRule,
 )
@@ -54,6 +56,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Disable duplicate document and paragraph checks.",
     )
+    parser.add_argument(
+        "--require-meta",
+        default="",
+        help="Comma-separated YAML frontmatter fields required in Markdown files.",
+    )
     return parser
 
 
@@ -66,6 +73,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"error: path not found: {p}", file=sys.stderr)
         return 2
 
+    required_meta = tuple(f.strip() for f in args.require_meta.split(",") if f.strip())
     corpus_rules = (
         ()
         if args.no_dup_check
@@ -76,6 +84,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             EmptyDocumentRule(),
             PiiLeakRule(),
             OversizedChunkRule(max_chars=args.max_chunk_chars),
+            FrontmatterRule(required_fields=required_meta),
+            JsonlIntegrityRule(),
         ),
         corpus_rules=corpus_rules,
     )

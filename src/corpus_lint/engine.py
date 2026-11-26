@@ -8,6 +8,8 @@ from corpus_lint.rules import (
     CorpusRule,
     DuplicateContentRule,
     EmptyDocumentRule,
+    FrontmatterRule,
+    JsonlIntegrityRule,
     OversizedChunkRule,
     PiiLeakRule,
     Rule,
@@ -31,7 +33,13 @@ class LintEngine:
         self.rules: tuple[Rule, ...] = (
             tuple(rules)
             if rules is not None
-            else (EmptyDocumentRule(), PiiLeakRule(), OversizedChunkRule())
+            else (
+                EmptyDocumentRule(),
+                PiiLeakRule(),
+                OversizedChunkRule(),
+                FrontmatterRule(),
+                JsonlIntegrityRule(),
+            )
         )
         self.corpus_rules: tuple[CorpusRule, ...] = (
             tuple(corpus_rules)

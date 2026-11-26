@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from corpus_lint.models import Finding, Severity
@@ -65,4 +66,46 @@ class OversizedChunkRule:
                 block_chars += len(line) + 1
 
         flush_block()
+        return findings
+
+
+class JsonlIntegrityRule:
+    """Validates that every non-empty line in a .jsonl file is a valid JSON object."""
+
+    rule_id = "STRUCT-003"
+
+    def check(self, path: Path, content: str) -> list[Finding]:
+        if path.suffix.lower() != ".jsonl":
+            return []
+
+        findings: list[Finding] = []
+        for lineno, line in enumerate(content.splitlines(), start=1):
+            stripped = line.strip()
+            if not stripped:
+                continue
+            try:
+                parsed = json.loads(stripped)
+            except json.JSONDecodeError as exc:
+                findings.append(
+                    Finding(
+                        rule_id=self.rule_id,
+                        severity=Severity.ERROR,
+                        path=path,
+                        line=lineno,
+                        message=f"Invalid JSONL line: {exc.msg}",
+                    )
+                )
+                continue
+
+            if not isinstance(parsed, dict):
+                findings.append(
+                    Finding(
+                        rule_id=self.rule_id,
+                        severity=Severity.ERROR,
+                        path=path,
+                        line=lineno,
+                        message="JSONL row must be a JSON object",
+                    )
+                )
+
         return findings
