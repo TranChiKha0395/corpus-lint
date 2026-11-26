@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
@@ -20,6 +21,48 @@ IGNORED_DIRS: frozenset[str] = frozenset(
     {".git", ".venv", "venv", "__pycache__", "node_modules", ".pytest_cache"}
 )
 
+_DIRECTIVE_RE = re.compile(
+    r"corpus-lint:\s*(ignore|disable)(?:\s+([A-Za-z0-9_,\-\s]+))?",
+    re.IGNORECASE,
+)
+
+
+def _parse_directives(content: str) -> tuple[set[str] | None, dict[int, set[str] | None]]:
+    """Return (file_disabled_rules, line_ignored_rules).
+
+    A value of None means all rules are suppressed for that file/line.
+    """
+    file_disabled: set[str] | None = set()
+    line_ignored: dict[int, set[str] | None] = {}
+
+    for lineno, line in enumerate(content.splitlines(), start=1):
+        match = _DIRECTIVE_RE.search(line)
+        if not match:
+            continue
+        action = match.group(1).lower()
+        raw_ids = (match.group(2) or "").strip()
+        ids = {
+            token.strip().upper()
+            for token in re.split(r"[,\s]+", raw_ids)
+            if token.strip()
+        }
+
+        if action == "disable":
+            if not ids:
+                file_disabled = None
+            elif file_disabled is not None:
+                file_disabled.update(ids)
+        else:
+            if not ids:
+                line_ignored[lineno] = None
+            else:
+                existing = line_ignored.get(lineno)
+                if existing is None and lineno in line_ignored:
+                    continue
+                line_ignored.setdefault(lineno, set()).update(ids)
+
+    return file_disabled, line_ignored
+
 
 class LintEngine:
     """Scans files and directories against a configurable set of lint rules."""
@@ -29,6 +72,7 @@ class LintEngine:
         rules: Sequence[Rule] | None = None,
         corpus_rules: Sequence[CorpusRule] | None = None,
         extensions: frozenset[str] = DEFAULT_EXTENSIONS,
+        ignored_rules: frozenset[str] = frozenset(),
     ) -> None:
         self.rules: tuple[Rule, ...] = (
             tuple(rules)
@@ -47,32 +91,66 @@ class LintEngine:
             else (DuplicateContentRule(),)
         )
         self.extensions = extensions
+        self.ignored_rules = frozenset(r.upper() for r in ignored_rules)
 
     def scan_paths(self, targets: Iterable[Path]) -> LintReport:
         report = LintReport()
         loaded_docs: list[tuple[Path, str]] = []
+        directives_by_path: dict[Path, tuple[set[str] | None, dict[int, set[str] | None]]] = {}
 
         for file_path in self._collect_files(targets):
             report.files_scanned += 1
             content, encoding_finding = self._read_utf8(file_path)
             if encoding_finding is not None:
-                report.findings.append(encoding_finding)
+                if encoding_finding.rule_id.upper() not in self.ignored_rules:
+                    report.findings.append(encoding_finding)
                 continue
             assert content is not None
+            directives = _parse_directives(content)
+            directives_by_path[file_path] = directives
             loaded_docs.append((file_path, content))
-            report.findings.extend(self._run_file_rules(file_path, content))
+            raw_findings = self._run_file_rules(file_path, content)
+            report.findings.extend(self._filter_findings(raw_findings, directives))
 
         for corpus_rule in self.corpus_rules:
-            report.findings.extend(corpus_rule.check_corpus(loaded_docs))
+            for finding in corpus_rule.check_corpus(loaded_docs):
+                directives = directives_by_path.get(finding.path, (set(), {}))
+                report.findings.extend(self._filter_findings([finding], directives))
 
         return report
 
     def scan_file(self, path: Path) -> list[Finding]:
         content, encoding_finding = self._read_utf8(path)
         if encoding_finding is not None:
-            return [encoding_finding]
+            return (
+                []
+                if encoding_finding.rule_id.upper() in self.ignored_rules
+                else [encoding_finding]
+            )
         assert content is not None
-        return self._run_file_rules(path, content)
+        directives = _parse_directives(content)
+        return self._filter_findings(self._run_file_rules(path, content), directives)
+
+    def _filter_findings(
+        self,
+        findings: Sequence[Finding],
+        directives: tuple[set[str] | None, dict[int, set[str] | None]],
+    ) -> list[Finding]:
+        file_disabled, line_ignored = directives
+        if file_disabled is None:
+            return []
+
+        kept: list[Finding] = []
+        for finding in findings:
+            rid = finding.rule_id.upper()
+            if rid in self.ignored_rules or rid in file_disabled:
+                continue
+            if finding.line in line_ignored:
+                ignored_on_line = line_ignored[finding.line]
+                if ignored_on_line is None or rid in ignored_on_line:
+                    continue
+            kept.append(finding)
+        return kept
 
     def _read_utf8(self, path: Path) -> tuple[str | None, Finding | None]:
         try:

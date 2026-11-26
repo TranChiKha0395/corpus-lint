@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "corpus-lint"
-version = "0.1.0"
+version = "0.2.0"
 description = "Zero-dependency linter to audit and sanitize AI/RAG knowledge-base documents before ingestion."
 readme = "README.md"
 license = { text = "MIT" }
