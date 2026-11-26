@@ -7,7 +7,12 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from corpus_lint.engine import LintEngine
-from corpus_lint.rules import EmptyDocumentRule, OversizedChunkRule, PiiLeakRule
+from corpus_lint.rules import (
+    DuplicateContentRule,
+    EmptyDocumentRule,
+    OversizedChunkRule,
+    PiiLeakRule,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -38,6 +43,17 @@ def build_parser() -> argparse.ArgumentParser:
         default=2000,
         help="Maximum character length for a single unbroken block (default: 2000).",
     )
+    parser.add_argument(
+        "--min-dup-chars",
+        type=int,
+        default=80,
+        help="Minimum normalized paragraph length for duplicate detection (default: 80).",
+    )
+    parser.add_argument(
+        "--no-dup-check",
+        action="store_true",
+        help="Disable duplicate document and paragraph checks.",
+    )
     return parser
 
 
@@ -50,12 +66,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"error: path not found: {p}", file=sys.stderr)
         return 2
 
+    corpus_rules = (
+        ()
+        if args.no_dup_check
+        else (DuplicateContentRule(min_paragraph_chars=args.min_dup_chars),)
+    )
     engine = LintEngine(
         rules=(
             EmptyDocumentRule(),
             PiiLeakRule(),
             OversizedChunkRule(max_chars=args.max_chunk_chars),
-        )
+        ),
+        corpus_rules=corpus_rules,
     )
     report = engine.scan_paths(args.paths)
 
