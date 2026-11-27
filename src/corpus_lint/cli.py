@@ -14,6 +14,7 @@ from corpus_lint.rules import (
     EmptyDocumentRule,
     FrontmatterRule,
     JsonlIntegrityRule,
+    MarkdownStructureRule,
     OversizedChunkRule,
     PiiLeakRule,
 )
@@ -159,6 +160,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             OversizedChunkRule(max_chars=max_chunk_chars),
             FrontmatterRule(required_fields=required_meta),
             JsonlIntegrityRule(),
+            MarkdownStructureRule(),
         ),
         corpus_rules=corpus_rules,
         extensions=cfg.extensions,

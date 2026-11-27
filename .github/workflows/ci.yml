@@ -14,5 +14,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - name: Run unit tests
         run: uv run python -m unittest discover -s tests -v
-      - name: Smoke test CLI
-        run: uv run corpus-lint README.md
+      - name: Smoke test CLI (text & SARIF)
+        run: |
+          uv run corpus-lint README.md --strict
+          uv run corpus-lint README.md --format sarif > /dev/null
