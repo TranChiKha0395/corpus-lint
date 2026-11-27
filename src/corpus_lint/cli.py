@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 from corpus_lint.config import load_config
 from corpus_lint.engine import LintEngine
+from corpus_lint.formatters import format_report
 from corpus_lint.redactor import redact_paths
 from corpus_lint.rules import (
     DuplicateContentRule,
@@ -37,10 +37,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to a corpus-lint.toml configuration file.",
     )
     parser.add_argument(
+        "--format",
+        choices=("text", "json", "sarif"),
+        default="text",
+        dest="output_format",
+        help="Output format: text, json, or sarif (default: text).",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         dest="as_json",
-        help="Emit findings as JSON.",
+        help="Shorthand for --format json.",
     )
     parser.add_argument(
         "--strict",
@@ -124,6 +131,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     ignored_rules = cfg.ignore_rules | cli_ignored
 
+    output_format = "json" if args.as_json else args.output_format
+
     if args.fix or args.dry_run:
         redactions = redact_paths(
             args.paths,
@@ -131,7 +140,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             extensions=cfg.extensions,
             ignored_rules=ignored_rules,
         )
-        stream = sys.stderr if args.as_json else sys.stdout
+        stream = sys.stderr if output_format != "text" else sys.stdout
         verb = "Would redact" if args.dry_run else "Redacted"
         for item in redactions:
             rules_csv = ", ".join(item.rules_applied)
@@ -156,19 +165,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ignored_rules=ignored_rules,
     )
     report = engine.scan_paths(args.paths)
-
-    if args.as_json:
-        print(json.dumps(report.to_dict(), indent=2))
-    else:
-        for finding in report.findings:
-            print(
-                f"{finding.path.as_posix()}:{finding.line}: "
-                f"[{finding.severity.upper()}] {finding.rule_id} - {finding.message}"
-            )
-        print(
-            f"Scanned {report.files_scanned} file(s): "
-            f"{report.error_count} error(s), {report.warning_count} warning(s)."
-        )
+    print(format_report(report, output_format))
 
     return 1 if report.has_failure(strict=strict) else 0
 
