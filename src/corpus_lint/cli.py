@@ -8,6 +8,7 @@ from pathlib import Path
 
 from corpus_lint.config import load_config
 from corpus_lint.engine import LintEngine
+from corpus_lint.redactor import redact_paths
 from corpus_lint.rules import (
     DuplicateContentRule,
     EmptyDocumentRule,
@@ -75,6 +76,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Comma-separated rule IDs to ignore (e.g. STRUCT-002,DUP-002).",
     )
+    parser.add_argument(
+        "--fix",
+        action="store_true",
+        help="Redact detected PII and secrets in-place before linting.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview --fix redactions without modifying files on disk.",
+    )
     return parser
 
 
@@ -112,6 +123,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         else frozenset(r.strip().upper() for r in args.ignore.split(",") if r.strip())
     )
     ignored_rules = cfg.ignore_rules | cli_ignored
+
+    if args.fix or args.dry_run:
+        redactions = redact_paths(
+            args.paths,
+            dry_run=args.dry_run,
+            extensions=cfg.extensions,
+            ignored_rules=ignored_rules,
+        )
+        stream = sys.stderr if args.as_json else sys.stdout
+        verb = "Would redact" if args.dry_run else "Redacted"
+        for item in redactions:
+            rules_csv = ", ".join(item.rules_applied)
+            print(
+                f"{verb} {item.replacements} item(s) in {item.path.as_posix()} ({rules_csv})",
+                file=stream,
+            )
 
     corpus_rules = (
         (DuplicateContentRule(min_paragraph_chars=min_dup_chars),) if dup_check else ()

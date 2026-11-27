@@ -27,7 +27,7 @@ _DIRECTIVE_RE = re.compile(
 )
 
 
-def _parse_directives(content: str) -> tuple[set[str] | None, dict[int, set[str] | None]]:
+def parse_directives(content: str) -> tuple[set[str] | None, dict[int, set[str] | None]]:
     """Return (file_disabled_rules, line_ignored_rules).
 
     A value of None means all rules are suppressed for that file/line.
@@ -98,7 +98,7 @@ class LintEngine:
         loaded_docs: list[tuple[Path, str]] = []
         directives_by_path: dict[Path, tuple[set[str] | None, dict[int, set[str] | None]]] = {}
 
-        for file_path in self._collect_files(targets):
+        for file_path in self.collect_files(targets):
             report.files_scanned += 1
             content, encoding_finding = self._read_utf8(file_path)
             if encoding_finding is not None:
@@ -106,7 +106,7 @@ class LintEngine:
                     report.findings.append(encoding_finding)
                 continue
             assert content is not None
-            directives = _parse_directives(content)
+            directives = parse_directives(content)
             directives_by_path[file_path] = directives
             loaded_docs.append((file_path, content))
             raw_findings = self._run_file_rules(file_path, content)
@@ -128,7 +128,7 @@ class LintEngine:
                 else [encoding_finding]
             )
         assert content is not None
-        directives = _parse_directives(content)
+        directives = parse_directives(content)
         return self._filter_findings(self._run_file_rules(path, content), directives)
 
     def _filter_findings(
@@ -170,7 +170,7 @@ class LintEngine:
             findings.extend(rule.check(path, content))
         return findings
 
-    def _collect_files(self, targets: Iterable[Path]) -> list[Path]:
+    def collect_files(self, targets: Iterable[Path]) -> list[Path]:
         files: list[Path] = []
         for target in targets:
             if target.is_file():
