@@ -78,6 +78,54 @@ class DuplicateContentTests(unittest.TestCase):
 
             self.assertEqual(report.findings, [])
 
+    def test_near_duplicate_paragraph_triggers_dup_003(self) -> None:
+        original = (
+            "All vendor invoices must be reviewed and approved by the procurement "
+            "team before finance schedules payment in the ERP ledger every Friday."
+        )
+        edited = (
+            "All vendor invoices must be reviewed and approved by the procurement "
+            "department before finance schedules payment in the ERP ledger every Friday."
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            first = Path(tmp) / "a.md"
+            second = Path(tmp) / "b.md"
+            first.write_text(f"# A\n\n{original}\n", encoding="utf-8")
+            second.write_text(f"# B\n\n{edited}\n", encoding="utf-8")
+
+            report = LintEngine(
+                rules=(),
+                corpus_rules=(DuplicateContentRule(near_dup_threshold=0.75),),
+            ).scan_paths([Path(tmp)])
+
+            self.assertEqual(len(report.findings), 1)
+            self.assertEqual(report.findings[0].rule_id, "DUP-003")
+            self.assertEqual(report.findings[0].severity, Severity.WARNING)
+            self.assertIn("similar to", report.findings[0].message)
+            self.assertIn("a.md:3", report.findings[0].message)
+
+    def test_near_dup_threshold_1_disables_dup_003(self) -> None:
+        original = (
+            "All vendor invoices must be reviewed and approved by the procurement "
+            "team before finance schedules payment in the ERP ledger every Friday."
+        )
+        edited = (
+            "All vendor invoices must be reviewed and approved by the procurement "
+            "department before finance schedules payment in the ERP ledger every Friday."
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            first = Path(tmp) / "a.md"
+            second = Path(tmp) / "b.md"
+            first.write_text(f"# A\n\n{original}\n", encoding="utf-8")
+            second.write_text(f"# B\n\n{edited}\n", encoding="utf-8")
+
+            report = LintEngine(
+                rules=(),
+                corpus_rules=(DuplicateContentRule(near_dup_threshold=1.0),),
+            ).scan_paths([Path(tmp)])
+
+            self.assertEqual(report.findings, [])
+
 
 if __name__ == "__main__":
     unittest.main()

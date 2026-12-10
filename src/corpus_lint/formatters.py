@@ -22,6 +22,7 @@ RULE_DESCRIPTIONS: dict[str, str] = {
     "STRUCT-005": "Broken relative Markdown link target.",
     "DUP-001": "Duplicate document content across corpus.",
     "DUP-002": "Duplicate paragraph detected across or within documents.",
+    "DUP-003": "Near-duplicate paragraph detected via shingle similarity.",
     "META-001": "Malformed or unterminated YAML frontmatter.",
     "META-002": "Missing or empty required YAML frontmatter field.",
 }

@@ -12,6 +12,7 @@ class LintConfig:
     strict: bool = False
     max_chunk_chars: int = 2000
     min_dup_chars: int = 80
+    near_dup_threshold: float = 0.8
     dup_check: bool = True
     require_meta: tuple[str, ...] = ()
     ignore_rules: frozenset[str] = frozenset()
@@ -55,6 +56,7 @@ def load_config(path: Path | None = None) -> LintConfig:
         strict=bool(section.get("strict", False)),
         max_chunk_chars=int(section.get("max_chunk_chars", 2000)),
         min_dup_chars=int(section.get("min_dup_chars", 80)),
+        near_dup_threshold=float(section.get("near_dup_threshold", 0.8)),
         dup_check=bool(section.get("dup_check", True)),
         require_meta=require_meta,
         ignore_rules=ignore_rules,

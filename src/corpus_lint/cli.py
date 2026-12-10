@@ -69,6 +69,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Minimum normalized paragraph length for duplicate detection (default: 80).",
     )
     parser.add_argument(
+        "--near-dup-threshold",
+        type=float,
+        default=None,
+        help="Jaccard similarity threshold in (0, 1] for DUP-003; set 1.0 to disable (default: 0.8).",
+    )
+    parser.add_argument(
         "--no-dup-check",
         action="store_true",
         default=None,
@@ -119,6 +125,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     min_dup_chars = (
         cfg.min_dup_chars if args.min_dup_chars is None else args.min_dup_chars
     )
+    near_dup_threshold = (
+        cfg.near_dup_threshold
+        if args.near_dup_threshold is None
+        else args.near_dup_threshold
+    )
     dup_check = cfg.dup_check if args.no_dup_check is None else not args.no_dup_check
     required_meta = (
         cfg.require_meta
@@ -151,7 +162,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
 
     corpus_rules = (
-        (DuplicateContentRule(min_paragraph_chars=min_dup_chars),) if dup_check else ()
+        (
+            DuplicateContentRule(
+                min_paragraph_chars=min_dup_chars,
+                near_dup_threshold=near_dup_threshold,
+            ),
+        )
+        if dup_check
+        else ()
     )
     engine = LintEngine(
         rules=(
