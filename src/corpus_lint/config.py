@@ -17,6 +17,7 @@ class LintConfig:
     require_meta: tuple[str, ...] = ()
     ignore_rules: frozenset[str] = frozenset()
     extensions: frozenset[str] = DEFAULT_EXTENSIONS
+    exclude: tuple[str, ...] = ()
 
 
 def load_config(path: Path | None = None) -> LintConfig:
@@ -52,6 +53,9 @@ def load_config(path: Path | None = None) -> LintConfig:
         str(item).strip().upper() for item in ignore_raw if str(item).strip()
     )
 
+    exclude_raw = section.get("exclude", [])
+    exclude = tuple(str(item).strip() for item in exclude_raw if str(item).strip())
+
     return LintConfig(
         strict=bool(section.get("strict", False)),
         max_chunk_chars=int(section.get("max_chunk_chars", 2000)),
@@ -61,4 +65,5 @@ def load_config(path: Path | None = None) -> LintConfig:
         require_meta=require_meta,
         ignore_rules=ignore_rules,
         extensions=extensions,
+        exclude=exclude,
     )

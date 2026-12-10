@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import fnmatch
 import re
 from collections.abc import Iterable, Sequence
 from pathlib import Path
@@ -74,6 +75,7 @@ class LintEngine:
         corpus_rules: Sequence[CorpusRule] | None = None,
         extensions: frozenset[str] = DEFAULT_EXTENSIONS,
         ignored_rules: frozenset[str] = frozenset(),
+        exclude_patterns: Sequence[str] = (),
     ) -> None:
         self.rules: tuple[Rule, ...] = (
             tuple(rules)
@@ -94,6 +96,9 @@ class LintEngine:
         )
         self.extensions = extensions
         self.ignored_rules = frozenset(r.upper() for r in ignored_rules)
+        self.exclude_patterns: tuple[str, ...] = tuple(
+            p.strip().replace("\\", "/") for p in exclude_patterns if p.strip()
+        )
 
     def scan_paths(self, targets: Iterable[Path]) -> LintReport:
         report = LintReport()
@@ -172,15 +177,41 @@ class LintEngine:
             findings.extend(rule.check(path, content))
         return findings
 
+    def _is_excluded(self, candidate: Path, root: Path | None = None) -> bool:
+        if not self.exclude_patterns:
+            return False
+
+        candidates = [candidate.name, candidate.as_posix()]
+        if root is not None:
+            try:
+                candidates.append(candidate.relative_to(root).as_posix())
+            except ValueError:
+                pass
+        else:
+            try:
+                candidates.append(candidate.resolve().relative_to(Path.cwd().resolve()).as_posix())
+            except ValueError:
+                pass
+
+        for pattern in self.exclude_patterns:
+            if any(fnmatch.fnmatch(text, pattern) for text in candidates):
+                return True
+        return False
+
     def collect_files(self, targets: Iterable[Path]) -> list[Path]:
         files: list[Path] = []
         for target in targets:
             if target.is_file():
-                files.append(target)
+                if not self._is_excluded(target):
+                    files.append(target)
             elif target.is_dir():
                 for candidate in sorted(target.rglob("*")):
                     if any(part in IGNORED_DIRS for part in candidate.parts):
                         continue
-                    if candidate.is_file() and candidate.suffix.lower() in self.extensions:
+                    if (
+                        candidate.is_file()
+                        and candidate.suffix.lower() in self.extensions
+                        and not self._is_excluded(candidate, root=target)
+                    ):
                         files.append(candidate)
         return files

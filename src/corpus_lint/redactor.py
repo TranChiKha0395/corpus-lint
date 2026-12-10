@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -57,9 +57,15 @@ def redact_paths(
     dry_run: bool = False,
     extensions: frozenset[str] = DEFAULT_EXTENSIONS,
     ignored_rules: frozenset[str] = frozenset(),
+    exclude_patterns: Sequence[str] = (),
 ) -> list[RedactionResult]:
     """Scan target files/directories and redact PII/secrets safely (UTF-8 only)."""
-    engine = LintEngine(rules=(), corpus_rules=(), extensions=extensions)
+    engine = LintEngine(
+        rules=(),
+        corpus_rules=(),
+        extensions=extensions,
+        exclude_patterns=exclude_patterns,
+    )
     results: list[RedactionResult] = []
 
     for path in engine.collect_files(targets):

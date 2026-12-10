@@ -1,0 +1,13 @@
+- id: corpus-lint
+  name: corpus-lint
+  description: Audit AI/RAG knowledge-base documents for PII, secrets, structure, and duplicate hazards.
+  entry: corpus-lint
+  language: python
+  files: \.(md|markdown|txt|rst|jsonl)$
+
+- id: corpus-lint-fix
+  name: corpus-lint (auto-redact PII/secrets)
+  description: Auto-redact detected PII and secrets before auditing AI/RAG documents.
+  entry: corpus-lint --fix
+  language: python
+  files: \.(md|markdown|txt|rst|jsonl)$

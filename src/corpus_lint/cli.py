@@ -91,6 +91,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Comma-separated rule IDs to ignore (e.g. STRUCT-002,DUP-002).",
     )
     parser.add_argument(
+        "--exclude",
+        action="append",
+        default=None,
+        help="Glob pattern(s) to exclude (repeatable or comma-separated, e.g. 'drafts/*').",
+    )
+    parser.add_argument(
         "--fix",
         action="store_true",
         help="Redact detected PII and secrets in-place before linting.",
@@ -142,6 +148,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         else frozenset(r.strip().upper() for r in args.ignore.split(",") if r.strip())
     )
     ignored_rules = cfg.ignore_rules | cli_ignored
+    cli_excludes = (
+        tuple(
+            pat.strip()
+            for raw in args.exclude
+            for pat in raw.split(",")
+            if pat.strip()
+        )
+        if args.exclude
+        else ()
+    )
+    exclude_patterns = cfg.exclude + cli_excludes
 
     output_format = "json" if args.as_json else args.output_format
 
@@ -151,6 +168,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             dry_run=args.dry_run,
             extensions=cfg.extensions,
             ignored_rules=ignored_rules,
+            exclude_patterns=exclude_patterns,
         )
         stream = sys.stderr if output_format != "text" else sys.stdout
         verb = "Would redact" if args.dry_run else "Redacted"
@@ -183,6 +201,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         corpus_rules=corpus_rules,
         extensions=cfg.extensions,
         ignored_rules=ignored_rules,
+        exclude_patterns=exclude_patterns,
     )
     report = engine.scan_paths(args.paths)
     print(format_report(report, output_format))

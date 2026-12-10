@@ -68,6 +68,39 @@ class ConfigAndIgnoreTests(unittest.TestCase):
 
             self.assertEqual(report.findings, [])
 
+    def test_exclude_globs_skip_matching_files_in_config_and_cli(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            drafts = root / "drafts"
+            drafts.mkdir()
+            (drafts / "wip.md").write_text("Leaked: hidden@example.com\n", encoding="utf-8")
+            (root / "CHANGELOG.md").write_text("Release: rel@example.com\n", encoding="utf-8")
+            (root / "clean.md").write_text("# Clean\n\nAll good.\n", encoding="utf-8")
+
+            cfg_path = root / "corpus-lint.toml"
+            cfg_path.write_text(
+                '[corpus-lint]\nexclude = ["drafts/*"]\n',
+                encoding="utf-8",
+            )
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                code = main(
+                    [
+                        str(root),
+                        "--config",
+                        str(cfg_path),
+                        "--exclude",
+                        "CHANGELOG.md",
+                        "--json",
+                    ]
+                )
+
+            payload = json.loads(buf.getvalue())
+            self.assertEqual(code, 0)
+            self.assertEqual(payload["files_scanned"], 1)
+            self.assertEqual(payload["findings"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
