@@ -17,6 +17,7 @@ from corpus_lint.rules import (
     MarkdownStructureRule,
     OversizedChunkRule,
     PiiLeakRule,
+    RagHygieneRule,
 )
 
 
@@ -197,6 +198,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             FrontmatterRule(required_fields=required_meta),
             JsonlIntegrityRule(),
             MarkdownStructureRule(),
+            RagHygieneRule(),
         ),
         corpus_rules=corpus_rules,
         extensions=cfg.extensions,

@@ -15,6 +15,7 @@ from corpus_lint.rules import (
     MarkdownStructureRule,
     OversizedChunkRule,
     PiiLeakRule,
+    RagHygieneRule,
     Rule,
 )
 
@@ -87,6 +88,7 @@ class LintEngine:
                 FrontmatterRule(),
                 JsonlIntegrityRule(),
                 MarkdownStructureRule(),
+                RagHygieneRule(),
             )
         )
         self.corpus_rules: tuple[CorpusRule, ...] = (

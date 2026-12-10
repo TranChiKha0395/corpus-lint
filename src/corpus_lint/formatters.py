@@ -15,6 +15,8 @@ RULE_DESCRIPTIONS: dict[str, str] = {
     "PII-001": "Potential email address detected.",
     "PII-002": "Potential phone number detected.",
     "SEC-001": "Potential API key, token, or private key detected.",
+    "SEC-002": "Hidden zero-width, BiDi override, or Unicode Tag characters detected.",
+    "SEC-003": "Potential indirect prompt-injection phrase detected.",
     "STRUCT-001": "Document is empty or contains only whitespace.",
     "STRUCT-002": "Unbroken text block exceeds RAG chunk size threshold.",
     "STRUCT-003": "Invalid JSONL row or non-object JSON record.",
