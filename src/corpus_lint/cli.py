@@ -10,6 +10,7 @@ from corpus_lint.engine import LintEngine
 from corpus_lint.formatters import format_report
 from corpus_lint.redactor import redact_paths
 from corpus_lint.rules import (
+    CustomRegexRule,
     DuplicateContentRule,
     EmptyDocumentRule,
     FrontmatterRule,
@@ -190,6 +191,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if dup_check
         else ()
     )
+    custom_rules = tuple(CustomRegexRule(spec) for spec in cfg.custom_rules)
     engine = LintEngine(
         rules=(
             EmptyDocumentRule(),
@@ -199,6 +201,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             JsonlIntegrityRule(),
             MarkdownStructureRule(),
             RagHygieneRule(),
+            *custom_rules,
         ),
         corpus_rules=corpus_rules,
         extensions=cfg.extensions,

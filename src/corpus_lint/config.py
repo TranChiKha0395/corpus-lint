@@ -3,8 +3,11 @@ from __future__ import annotations
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from corpus_lint.engine import DEFAULT_EXTENSIONS
+from corpus_lint.models import Severity
+from corpus_lint.rules.custom import CustomRegexRule, CustomRuleSpec
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,6 +21,62 @@ class LintConfig:
     ignore_rules: frozenset[str] = frozenset()
     extensions: frozenset[str] = DEFAULT_EXTENSIONS
     exclude: tuple[str, ...] = ()
+    custom_rules: tuple[CustomRuleSpec, ...] = ()
+
+
+def _parse_extensions(raw: Any) -> frozenset[str]:
+    return frozenset(
+        ext.lower() if ext.startswith(".") else f".{ext.lower()}"
+        for ext in raw
+        if isinstance(ext, str) and ext.strip()
+    )
+
+
+def _parse_custom_rules(raw: Any) -> tuple[CustomRuleSpec, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        raise ValueError("'custom_rules' must be a list of tables")
+
+    specs: list[CustomRuleSpec] = []
+    for idx, item in enumerate(raw, start=1):
+        if not isinstance(item, dict):
+            raise ValueError(f"custom_rules[{idx}] must be a TOML table")
+
+        rule_id = str(item.get("id", "")).strip().upper()
+        pattern = item.get("pattern", "")
+        if not isinstance(pattern, str) or not pattern:
+            raise ValueError(f"custom_rules[{idx}] requires a non-empty string 'pattern'")
+
+        severity_raw = str(item.get("severity", "warning")).strip().lower()
+        try:
+            severity = Severity(severity_raw)
+        except ValueError as exc:
+            raise ValueError(
+                f"custom_rules[{idx}] has invalid severity '{severity_raw}' "
+                "(expected 'error' or 'warning')"
+            ) from exc
+
+        message = str(item.get("message", f"Matched custom rule {rule_id}")).strip()
+        case_insensitive = bool(item.get("case_insensitive", False))
+        rule_exts_raw = item.get("extensions")
+        if rule_exts_raw is not None and not isinstance(rule_exts_raw, list):
+            raise ValueError(f"custom_rules[{idx}].extensions must be a list of strings")
+        rule_exts = _parse_extensions(rule_exts_raw) if rule_exts_raw else frozenset()
+
+        spec = CustomRuleSpec(
+            rule_id=rule_id,
+            pattern=pattern,
+            message=message,
+            severity=severity,
+            case_insensitive=case_insensitive,
+            extensions=rule_exts,
+        )
+        # Validate regex compilation eagerly (fail-closed on bad config).
+        CustomRegexRule(spec)
+        specs.append(spec)
+
+    return tuple(specs)
 
 
 def load_config(path: Path | None = None) -> LintConfig:
@@ -34,11 +93,7 @@ def load_config(path: Path | None = None) -> LintConfig:
 
     extensions_raw = section.get("extensions")
     extensions = (
-        frozenset(
-            ext if ext.startswith(".") else f".{ext}"
-            for ext in extensions_raw
-            if isinstance(ext, str) and ext.strip()
-        )
+        _parse_extensions(extensions_raw)
         if isinstance(extensions_raw, list)
         else DEFAULT_EXTENSIONS
     )
@@ -56,6 +111,8 @@ def load_config(path: Path | None = None) -> LintConfig:
     exclude_raw = section.get("exclude", [])
     exclude = tuple(str(item).strip() for item in exclude_raw if str(item).strip())
 
+    custom_rules = _parse_custom_rules(section.get("custom_rules"))
+
     return LintConfig(
         strict=bool(section.get("strict", False)),
         max_chunk_chars=int(section.get("max_chunk_chars", 2000)),
@@ -66,4 +123,5 @@ def load_config(path: Path | None = None) -> LintConfig:
         ignore_rules=ignore_rules,
         extensions=extensions,
         exclude=exclude,
+        custom_rules=custom_rules,
     )
