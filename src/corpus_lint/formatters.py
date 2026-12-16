@@ -44,7 +44,7 @@ def _artifact_uri(path: Path) -> str:
         return path.as_posix()
 
 
-def format_text(report: LintReport) -> str:
+def format_text(report: LintReport, *, include_stats: bool = False) -> str:
     lines = [
         f"{finding.path.as_posix()}:{finding.line}: "
         f"[{finding.severity.upper()}] {finding.rule_id} - {finding.message}"
@@ -54,14 +54,43 @@ def format_text(report: LintReport) -> str:
         f"Scanned {report.files_scanned} file(s): "
         f"{report.error_count} error(s), {report.warning_count} warning(s)."
     )
+    if include_stats and report.stats is not None:
+        stats = report.stats
+        ext_summary = (
+            ", ".join(f"{ext}={count}" for ext, count in stats.files_by_extension.items())
+            or "none"
+        )
+        lines.extend(
+            [
+                "",
+                "--- Corpus Health Scorecard ---",
+                f"Health Score : {stats.health_score}/100 (Grade {stats.grade})",
+                f"Files by Ext : {ext_summary}",
+                (
+                    f"Volume       : {stats.total_lines:,} lines | "
+                    f"{stats.total_words:,} words | "
+                    f"~{stats.estimated_tokens:,} est. tokens ({stats.total_bytes:,} bytes)"
+                ),
+            ]
+        )
+        if stats.findings_by_rule:
+            top_rules = ", ".join(
+                f"{rid}={count}" for rid, count in stats.findings_by_rule.items()
+            )
+            lines.append(f"By Rule      : {top_rules}")
     return "\n".join(lines)
 
 
-def format_json(report: LintReport) -> str:
-    return json.dumps(report.to_dict(), indent=2)
+def format_json(report: LintReport, *, include_stats: bool = False) -> str:
+    return json.dumps(report.to_dict(include_stats=include_stats), indent=2)
 
 
-def format_sarif(report: LintReport, *, tool_version: str | None = None) -> str:
+def format_sarif(
+    report: LintReport,
+    *,
+    tool_version: str | None = None,
+    include_stats: bool = False,
+) -> str:
     seen_rules: dict[str, dict[str, Any]] = {}
     results: list[dict[str, Any]] = []
 
@@ -91,31 +120,35 @@ def format_sarif(report: LintReport, *, tool_version: str | None = None) -> str:
             }
         )
 
+    run: dict[str, Any] = {
+        "tool": {
+            "driver": {
+                "name": "corpus-lint",
+                "version": tool_version or _package_version(),
+                "informationUri": REPO_URL,
+                "rules": list(seen_rules.values()),
+            }
+        },
+        "results": results,
+    }
+    if include_stats and report.stats is not None:
+        run["properties"] = {"corpusStats": report.stats.to_dict()}
+
     payload: dict[str, Any] = {
         "$schema": SARIF_SCHEMA,
         "version": "2.1.0",
-        "runs": [
-            {
-                "tool": {
-                    "driver": {
-                        "name": "corpus-lint",
-                        "version": tool_version or _package_version(),
-                        "informationUri": REPO_URL,
-                        "rules": list(seen_rules.values()),
-                    }
-                },
-                "results": results,
-            }
-        ],
+        "runs": [run],
     }
     return json.dumps(payload, indent=2)
 
 
-def format_report(report: LintReport, fmt: str) -> str:
+def format_report(
+    report: LintReport, fmt: str, *, include_stats: bool = False
+) -> str:
     if fmt == "json":
-        return format_json(report)
+        return format_json(report, include_stats=include_stats)
     if fmt == "sarif":
-        return format_sarif(report)
+        return format_sarif(report, include_stats=include_stats)
     if fmt == "text":
-        return format_text(report)
+        return format_text(report, include_stats=include_stats)
     raise ValueError(f"Unsupported output format: {fmt}")

@@ -108,6 +108,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Preview --fix redactions without modifying files on disk.",
     )
+    parser.add_argument(
+        "--stats",
+        action="store_true",
+        help="Include corpus health scorecard, extension breakdown, and token estimates.",
+    )
     return parser
 
 
@@ -209,7 +214,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         exclude_patterns=exclude_patterns,
     )
     report = engine.scan_paths(args.paths)
-    print(format_report(report, output_format))
+    print(format_report(report, output_format, include_stats=args.stats))
 
     return 1 if report.has_failure(strict=strict) else 0
 

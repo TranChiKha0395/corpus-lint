@@ -5,7 +5,7 @@ import re
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-from corpus_lint.models import Finding, LintReport, Severity
+from corpus_lint.models import CorpusStats, Finding, LintReport, Severity
 from corpus_lint.rules import (
     CorpusRule,
     DuplicateContentRule,
@@ -106,15 +106,28 @@ class LintEngine:
         report = LintReport()
         loaded_docs: list[tuple[Path, str]] = []
         directives_by_path: dict[Path, tuple[set[str] | None, dict[int, set[str] | None]]] = {}
+        files_by_ext: dict[str, int] = {}
+        total_bytes = 0
+        total_chars = 0
+        total_words = 0
+        total_lines = 0
 
         for file_path in self.collect_files(targets):
             report.files_scanned += 1
+            ext = file_path.suffix.lower() or "(none)"
+            files_by_ext[ext] = files_by_ext.get(ext, 0) + 1
+
             content, encoding_finding = self._read_utf8(file_path)
             if encoding_finding is not None:
                 if encoding_finding.rule_id.upper() not in self.ignored_rules:
                     report.findings.append(encoding_finding)
                 continue
             assert content is not None
+            total_bytes += len(content.encode("utf-8"))
+            total_chars += len(content)
+            total_words += len(content.split())
+            total_lines += len(content.splitlines())
+
             directives = parse_directives(content)
             directives_by_path[file_path] = directives
             loaded_docs.append((file_path, content))
@@ -125,6 +138,23 @@ class LintEngine:
             for finding in corpus_rule.check_corpus(loaded_docs):
                 directives = directives_by_path.get(finding.path, (set(), {}))
                 report.findings.extend(self._filter_findings([finding], directives))
+
+        rule_counts: dict[str, int] = {}
+        for finding in report.findings:
+            rule_counts[finding.rule_id] = rule_counts.get(finding.rule_id, 0) + 1
+        sorted_rule_counts = dict(
+            sorted(rule_counts.items(), key=lambda item: (-item[1], item[0]))
+        )
+        health_score = max(0, 100 - report.error_count * 15 - report.warning_count * 5)
+        report.stats = CorpusStats(
+            total_bytes=total_bytes,
+            total_chars=total_chars,
+            total_words=total_words,
+            total_lines=total_lines,
+            files_by_extension=dict(sorted(files_by_ext.items())),
+            findings_by_rule=sorted_rule_counts,
+            health_score=health_score,
+        )
 
         return report
 
