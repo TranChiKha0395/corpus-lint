@@ -41,10 +41,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--format",
-        choices=("text", "json", "sarif"),
+        choices=("text", "json", "sarif", "github"),
         default="text",
         dest="output_format",
-        help="Output format: text, json, or sarif (default: text).",
+        help="Output format: text, json, sarif, or github (default: text).",
     )
     parser.add_argument(
         "--json",

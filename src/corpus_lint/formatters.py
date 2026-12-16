@@ -142,6 +142,33 @@ def format_sarif(
     return json.dumps(payload, indent=2)
 
 
+def _escape_gh_data(value: str) -> str:
+    return value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def _escape_gh_property(value: str) -> str:
+    return _escape_gh_data(value).replace(":", "%3A").replace(",", "%2C")
+
+
+def format_github(report: LintReport, *, include_stats: bool = False) -> str:
+    lines: list[str] = []
+    for finding in report.findings:
+        level = "error" if finding.severity == Severity.ERROR else "warning"
+        uri = _escape_gh_property(_artifact_uri(finding.path))
+        title = _escape_gh_property(finding.rule_id)
+        msg = _escape_gh_data(finding.message)
+        lines.append(f"::{level} file={uri},line={max(1, finding.line)},title={title}::{msg}")
+
+    if include_stats and report.stats is not None:
+        stats = report.stats
+        lines.append(
+            f"::notice title=corpus-lint::Scanned {report.files_scanned} file(s) - "
+            f"Health Score {stats.health_score}/100 (Grade {stats.grade}), "
+            f"~{stats.estimated_tokens:,} est. tokens"
+        )
+    return "\n".join(lines)
+
+
 def format_report(
     report: LintReport, fmt: str, *, include_stats: bool = False
 ) -> str:
@@ -149,6 +176,8 @@ def format_report(
         return format_json(report, include_stats=include_stats)
     if fmt == "sarif":
         return format_sarif(report, include_stats=include_stats)
+    if fmt == "github":
+        return format_github(report, include_stats=include_stats)
     if fmt == "text":
         return format_text(report, include_stats=include_stats)
     raise ValueError(f"Unsupported output format: {fmt}")

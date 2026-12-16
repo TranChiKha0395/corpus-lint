@@ -8,8 +8,8 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from corpus_lint.cli import main
-from corpus_lint.formatters import SARIF_SCHEMA, format_sarif
-from corpus_lint.models import Finding, LintReport, Severity
+from corpus_lint.formatters import SARIF_SCHEMA, format_github, format_sarif
+from corpus_lint.models import CorpusStats, Finding, LintReport, Severity
 
 
 class FormatterTests(unittest.TestCase):
@@ -54,6 +54,39 @@ class FormatterTests(unittest.TestCase):
             self.assertEqual(payload["version"], "2.1.0")
             self.assertEqual(payload["runs"][0]["results"][0]["ruleId"], "PII-001")
             self.assertIn("Would redact 1 item(s)", err_buf.getvalue())
+
+    def test_github_workflow_annotations_escaping_and_notice(self) -> None:
+        report = LintReport(
+            files_scanned=2,
+            findings=[
+                Finding(
+                    "PII-001",
+                    Severity.ERROR,
+                    Path("docs/a,b.md"),
+                    4,
+                    "Line 1\n100% leaked",
+                ),
+                Finding(
+                    "STRUCT-002",
+                    Severity.WARNING,
+                    Path("docs/c.md"),
+                    9,
+                    "Too long",
+                ),
+            ],
+            stats=CorpusStats(total_chars=400, health_score=80),
+        )
+
+        output = format_github(report, include_stats=True).splitlines()
+
+        self.assertEqual(len(output), 3)
+        self.assertIn("::error file=", output[0])
+        self.assertIn("a%2Cb.md", output[0])
+        self.assertIn("line=4,title=PII-001::Line 1%0A100%25 leaked", output[0])
+        self.assertIn("::warning file=", output[1])
+        self.assertIn("title=STRUCT-002::Too long", output[1])
+        self.assertIn("::notice title=corpus-lint::Scanned 2 file(s)", output[2])
+        self.assertIn("Health Score 80/100 (Grade B)", output[2])
 
 
 if __name__ == "__main__":

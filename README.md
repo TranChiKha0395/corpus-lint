@@ -11,19 +11,20 @@ Garbage in, garbage out. Before indexing Markdown, text, or JSONL files into a v
 - **Empty / Broken Documents** (`STRUCT-001`, `STRUCT-003`, `ENC-001`) — whitespace-only files, malformed JSONL rows, and invalid UTF-8 encoding (fail-closed).
 - **RAG Chunk & Markdown Hazards** (`STRUCT-002`, `STRUCT-004`, `STRUCT-005`) — oversized unbroken text blocks, skipped Markdown heading levels, and broken local relative links.
 - **Duplicate & Near-Duplicate Content** (`DUP-001`, `DUP-002`, `DUP-003`) — exact duplicate documents, repeated paragraphs, and MinHash + LSH fuzzy near-duplicate paragraphs.
-- **Metadata Integrity** (`META-001`, `META-002`) — malformed YAML frontmatter and missing required metadata fields for metadata-filtered RAG.
+- **Metadata Integrity & Custom Rules** (`META-001`, `META-002`, custom `[[corpus-lint.custom_rules]]`) — YAML frontmatter validation and organization-specific regex rules.
 
 ## Quick Start
 
 Requires Python 3.11+ (zero third-party runtime dependencies).
 
 ```bash
-# Scan a directory or file
-uv run corpus-lint docs/
+# Scan a directory with a Corpus Health Scorecard & token estimate
+uv run corpus-lint docs/ --stats
 
-# JSON or SARIF 2.1.0 output (GitHub Code Scanning compatible)
-uv run corpus-lint docs/ --format json
+# JSON, SARIF 2.1.0, or GitHub Actions inline PR annotations
+uv run corpus-lint docs/ --format json --stats
 uv run corpus-lint docs/ --format sarif > corpus-lint.sarif
+uv run corpus-lint docs/ --format github --stats
 
 # Preview or auto-redact PII & secrets in-place
 uv run corpus-lint docs/ --dry-run
@@ -51,6 +52,14 @@ require_meta = ["title", "category"]
 ignore_rules = ["DUP-002"]
 exclude = ["drafts/*", "CHANGELOG.md"]
 extensions = [".md", ".txt", ".jsonl"]
+
+[[corpus-lint.custom_rules]]
+id = "POLICY-001"
+pattern = "\\bINTERNAL\\s+ONLY\\b"
+severity = "error"
+message = "Strip internal-only markers before RAG ingestion"
+case_insensitive = true
+extensions = [".md"]
 ```
 
 ## Pre-commit Hook
@@ -60,7 +69,7 @@ Add to `.pre-commit-config.yaml` to audit knowledge-base docs automatically on e
 ```yaml
 repos:
   - repo: https://github.com/TranChiKha0395/corpus-lint
-    rev: v0.4.0
+    rev: v0.5.0
     hooks:
       - id: corpus-lint
         args: ["--strict"]
@@ -86,14 +95,15 @@ uv run python -m unittest discover -s tests -v
 
 ```text
 src/corpus_lint/
-├── models.py          # Severity, Finding, LintReport
-├── config.py          # Zero-dependency TOML config loader (tomllib)
-├── engine.py          # File discovery, glob excludes, directives & rule runner
+├── models.py          # Severity, Finding, CorpusStats, LintReport
+├── config.py          # Zero-dependency TOML config & custom-rule loader
+├── engine.py          # File discovery, glob excludes, directives & scorecard
 ├── redactor.py        # Safe directive-aware PII & secret redaction (--fix)
-├── formatters.py      # Text, JSON, and SARIF 2.1.0 report serializers
+├── formatters.py      # Text, JSON, SARIF 2.1.0 & GitHub Actions serializers
 ├── cli.py             # CLI entry point & exit codes
 └── rules/
     ├── base.py        # Rule & CorpusRule Protocols
+    ├── custom.py      # User-defined TOML regex rules
     ├── pii.py         # PII & secret detection patterns
     ├── hygiene.py     # Hidden Unicode & indirect prompt-injection checks
     ├── structure.py   # Empty doc, chunk size & JSONL checks
@@ -108,4 +118,5 @@ src/corpus_lint/
 - [x] **v0.2** — Duplicate detection (`DUP-001/002`), YAML frontmatter (`META-001/002`), JSONL integrity (`STRUCT-003`), `corpus-lint.toml`, and inline ignore directives.
 - [x] **v0.3** — `--fix` / `--dry-run` PII redaction, SARIF 2.1.0 output (`--format sarif`), and Markdown heading & link checks (`STRUCT-004/005`).
 - [x] **v0.4** — MinHash/LSH near-duplicate detection (`DUP-003`), `.pre-commit-hooks.yaml`, `--exclude` globs, and RAG security hygiene (`SEC-002/003`).
-- [ ] **v0.5** — Corpus health scorecard (`--stats`) & custom regex rule definitions in `corpus-lint.toml`.
+- [x] **v0.5** — Custom TOML regex rules, Corpus Health Scorecard (`--stats`), and GitHub Actions annotations (`--format github`).
+- [ ] **v0.6** — Baseline diffing (`--baseline` / `--save-baseline`) to fail only on newly introduced issues & parallel directory scanning.
