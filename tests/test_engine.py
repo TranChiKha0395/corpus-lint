@@ -87,6 +87,28 @@ class LintEngineTests(unittest.TestCase):
             self.assertEqual(payload["files_scanned"], 1)
             self.assertEqual(payload["errors"], 0)
 
+    def test_parallel_scanning_matches_serial_deterministically(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shared = (
+                "Every knowledge-base article must include verified release metadata "
+                "and undergo PII screening prior to vector database ingestion."
+            )
+            (root / "01_clean.md").write_text(f"# Guide\n\n{shared}\n", encoding="utf-8")
+            (root / "02_dup.md").write_text(f"# Copy\n\n{shared}\n", encoding="utf-8")
+            (root / "03_leak.md").write_text("Owner: alice@example.com\n", encoding="utf-8")
+            (root / "04_bad.md").write_bytes(b"\xff\xfe\xfd")
+
+            serial = LintEngine(workers=1).scan_paths([root])
+            parallel = LintEngine(workers=4).scan_paths([root])
+            auto = LintEngine(workers=0).scan_paths([root])
+
+            self.assertEqual(parallel.to_dict(include_stats=True), serial.to_dict(include_stats=True))
+            self.assertEqual(auto.to_dict(include_stats=True), serial.to_dict(include_stats=True))
+
+            with self.assertRaises(ValueError):
+                LintEngine(workers=-1)
+
 
 if __name__ == "__main__":
     unittest.main()

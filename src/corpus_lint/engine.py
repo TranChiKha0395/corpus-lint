@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 import fnmatch
+import os
 import re
 from collections.abc import Iterable, Sequence
 from pathlib import Path
@@ -67,6 +70,26 @@ def parse_directives(content: str) -> tuple[set[str] | None, dict[int, set[str] 
     return file_disabled, line_ignored
 
 
+@dataclass(frozen=True, slots=True)
+class _FileScanOutcome:
+    path: Path
+    content: str | None
+    directives: tuple[set[str] | None, dict[int, set[str] | None]]
+    findings: list[Finding]
+    total_bytes: int = 0
+    total_chars: int = 0
+    total_words: int = 0
+    total_lines: int = 0
+
+
+def _resolve_workers(workers: int) -> int:
+    if workers < 0:
+        raise ValueError("workers must be >= 0 (0 for auto)")
+    if workers == 0:
+        return min(32, (os.cpu_count() or 1) + 4)
+    return workers
+
+
 class LintEngine:
     """Scans files and directories against a configurable set of lint rules."""
 
@@ -77,6 +100,7 @@ class LintEngine:
         extensions: frozenset[str] = DEFAULT_EXTENSIONS,
         ignored_rules: frozenset[str] = frozenset(),
         exclude_patterns: Sequence[str] = (),
+        workers: int = 1,
     ) -> None:
         self.rules: tuple[Rule, ...] = (
             tuple(rules)
@@ -101,9 +125,47 @@ class LintEngine:
         self.exclude_patterns: tuple[str, ...] = tuple(
             p.strip().replace("\\", "/") for p in exclude_patterns if p.strip()
         )
+        self.workers = _resolve_workers(workers)
+
+    def _scan_single_file(self, file_path: Path) -> _FileScanOutcome:
+        content, encoding_finding = self._read_utf8(file_path)
+        if encoding_finding is not None:
+            findings = (
+                []
+                if encoding_finding.rule_id.upper() in self.ignored_rules
+                else [encoding_finding]
+            )
+            return _FileScanOutcome(
+                path=file_path,
+                content=None,
+                directives=(set(), {}),
+                findings=findings,
+            )
+
+        assert content is not None
+        directives = parse_directives(content)
+        raw_findings = self._run_file_rules(file_path, content)
+        filtered = self._filter_findings(raw_findings, directives)
+        return _FileScanOutcome(
+            path=file_path,
+            content=content,
+            directives=directives,
+            findings=filtered,
+            total_bytes=len(content.encode("utf-8")),
+            total_chars=len(content),
+            total_words=len(content.split()),
+            total_lines=len(content.splitlines()),
+        )
 
     def scan_paths(self, targets: Iterable[Path]) -> LintReport:
         report = LintReport()
+        files = self.collect_files(targets)
+        if self.workers > 1 and len(files) > 1:
+            with ThreadPoolExecutor(max_workers=min(self.workers, len(files))) as pool:
+                outcomes = list(pool.map(self._scan_single_file, files))
+        else:
+            outcomes = [self._scan_single_file(f) for f in files]
+
         loaded_docs: list[tuple[Path, str]] = []
         directives_by_path: dict[Path, tuple[set[str] | None, dict[int, set[str] | None]]] = {}
         files_by_ext: dict[str, int] = {}
@@ -112,27 +174,19 @@ class LintEngine:
         total_words = 0
         total_lines = 0
 
-        for file_path in self.collect_files(targets):
+        for outcome in outcomes:
             report.files_scanned += 1
-            ext = file_path.suffix.lower() or "(none)"
+            ext = outcome.path.suffix.lower() or "(none)"
             files_by_ext[ext] = files_by_ext.get(ext, 0) + 1
-
-            content, encoding_finding = self._read_utf8(file_path)
-            if encoding_finding is not None:
-                if encoding_finding.rule_id.upper() not in self.ignored_rules:
-                    report.findings.append(encoding_finding)
+            report.findings.extend(outcome.findings)
+            if outcome.content is None:
                 continue
-            assert content is not None
-            total_bytes += len(content.encode("utf-8"))
-            total_chars += len(content)
-            total_words += len(content.split())
-            total_lines += len(content.splitlines())
-
-            directives = parse_directives(content)
-            directives_by_path[file_path] = directives
-            loaded_docs.append((file_path, content))
-            raw_findings = self._run_file_rules(file_path, content)
-            report.findings.extend(self._filter_findings(raw_findings, directives))
+            total_bytes += outcome.total_bytes
+            total_chars += outcome.total_chars
+            total_words += outcome.total_words
+            total_lines += outcome.total_lines
+            directives_by_path[outcome.path] = outcome.directives
+            loaded_docs.append((outcome.path, outcome.content))
 
         for corpus_rule in self.corpus_rules:
             for finding in corpus_rule.check_corpus(loaded_docs):

@@ -126,6 +126,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Snapshot current findings into a baseline JSON file and exit 0.",
     )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=None,
+        help="Parallel worker threads for scanning (default: 1; 0 for auto).",
+    )
     return parser
 
 
@@ -209,6 +215,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         if dup_check
         else ()
     )
+    workers = cfg.workers if args.workers is None else args.workers
+    if workers < 0:
+        print("error: --workers must be >= 0 (0 for auto)", file=sys.stderr)
+        return 2
+
     custom_rules = tuple(CustomRegexRule(spec) for spec in cfg.custom_rules)
     engine = LintEngine(
         rules=(
@@ -225,6 +236,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         extensions=cfg.extensions,
         ignored_rules=ignored_rules,
         exclude_patterns=exclude_patterns,
+        workers=workers,
     )
     report = engine.scan_paths(args.paths)
 
