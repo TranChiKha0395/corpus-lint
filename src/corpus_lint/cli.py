@@ -5,6 +5,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from corpus_lint.baseline import apply_baseline, load_baseline, save_baseline
 from corpus_lint.config import load_config
 from corpus_lint.engine import LintEngine
 from corpus_lint.formatters import format_report
@@ -113,6 +114,18 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Include corpus health scorecard, extension breakdown, and token estimates.",
     )
+    parser.add_argument(
+        "--baseline",
+        type=Path,
+        default=None,
+        help="Suppress known findings listed in a baseline JSON file (fail only on new issues).",
+    )
+    parser.add_argument(
+        "--save-baseline",
+        type=Path,
+        default=None,
+        help="Snapshot current findings into a baseline JSON file and exit 0.",
+    )
     return parser
 
 
@@ -214,6 +227,31 @@ def main(argv: Sequence[str] | None = None) -> int:
         exclude_patterns=exclude_patterns,
     )
     report = engine.scan_paths(args.paths)
+
+    if args.save_baseline is not None:
+        save_baseline(args.save_baseline, report.findings)
+        stream = sys.stderr if output_format != "text" else sys.stdout
+        print(
+            f"Saved baseline ({len(report.findings)} finding(s)) to {args.save_baseline.as_posix()}",
+            file=stream,
+        )
+        return 0
+
+    baseline_path = cfg.baseline if args.baseline is None else args.baseline
+    if baseline_path is not None:
+        try:
+            baseline = load_baseline(baseline_path)
+        except (OSError, ValueError) as exc:
+            print(f"error: failed to load baseline: {exc}", file=sys.stderr)
+            return 2
+        report, suppressed = apply_baseline(report, baseline)
+        if suppressed > 0:
+            stream = sys.stderr if output_format != "text" else sys.stdout
+            print(
+                f"Suppressed {suppressed} baselined finding(s) via {baseline_path.as_posix()}",
+                file=stream,
+            )
+
     print(format_report(report, output_format, include_stats=args.stats))
 
     return 1 if report.has_failure(strict=strict) else 0

@@ -22,6 +22,7 @@ class LintConfig:
     extensions: frozenset[str] = DEFAULT_EXTENSIONS
     exclude: tuple[str, ...] = ()
     custom_rules: tuple[CustomRuleSpec, ...] = ()
+    baseline: Path | None = None
 
 
 def _parse_extensions(raw: Any) -> frozenset[str]:
@@ -113,6 +114,18 @@ def load_config(path: Path | None = None) -> LintConfig:
 
     custom_rules = _parse_custom_rules(section.get("custom_rules"))
 
+    baseline_raw = section.get("baseline")
+    baseline: Path | None = None
+    if baseline_raw is not None:
+        if not isinstance(baseline_raw, str) or not baseline_raw.strip():
+            raise ValueError("'baseline' must be a non-empty path string")
+        candidate_baseline = Path(baseline_raw.strip())
+        baseline = (
+            candidate_baseline
+            if candidate_baseline.is_absolute()
+            else path.parent / candidate_baseline
+        )
+
     return LintConfig(
         strict=bool(section.get("strict", False)),
         max_chunk_chars=int(section.get("max_chunk_chars", 2000)),
@@ -124,4 +137,5 @@ def load_config(path: Path | None = None) -> LintConfig:
         extensions=extensions,
         exclude=exclude,
         custom_rules=custom_rules,
+        baseline=baseline,
     )
