@@ -18,23 +18,24 @@ Garbage in, garbage out. Before indexing Markdown, text, or JSONL files into a v
 Requires Python 3.11+ (zero third-party runtime dependencies).
 
 ```bash
-# Scan a directory with a Corpus Health Scorecard & token estimate
-uv run corpus-lint docs/ --stats
+# Generate a starter corpus-lint.toml in the current directory
+uv run corpus-lint --init-config
+
+# Scan a directory in parallel with a Corpus Health Scorecard & token estimate
+uv run corpus-lint docs/ --workers 0 --stats
 
 # JSON, SARIF 2.1.0, or GitHub Actions inline PR annotations
 uv run corpus-lint docs/ --format json --stats
 uv run corpus-lint docs/ --format sarif > corpus-lint.sarif
 uv run corpus-lint docs/ --format github --stats
 
+# Incremental adoption on legacy repos (fail only on newly introduced issues)
+uv run corpus-lint docs/ --save-baseline .corpus-lint-baseline.json
+uv run corpus-lint docs/ --baseline .corpus-lint-baseline.json --strict
+
 # Preview or auto-redact PII & secrets in-place
 uv run corpus-lint docs/ --dry-run
 uv run corpus-lint docs/ --fix
-
-# Tune near-duplicate detection & exclude generated folders
-uv run corpus-lint docs/ --near-dup-threshold 0.85 --exclude "drafts/*,CHANGELOG.md"
-
-# Enforce required frontmatter metadata & strict mode
-uv run corpus-lint docs/ --strict --require-meta title,owner --max-chunk-chars 1500
 ```
 
 ## Configuration (`corpus-lint.toml`)
@@ -48,6 +49,8 @@ max_chunk_chars = 1800
 min_dup_chars = 80
 near_dup_threshold = 0.8
 dup_check = true
+workers = 0
+baseline = ".corpus-lint-baseline.json"
 require_meta = ["title", "category"]
 ignore_rules = ["DUP-002"]
 exclude = ["drafts/*", "CHANGELOG.md"]
@@ -69,7 +72,7 @@ Add to `.pre-commit-config.yaml` to audit knowledge-base docs automatically on e
 ```yaml
 repos:
   - repo: https://github.com/TranChiKha0395/corpus-lint
-    rev: v0.5.0
+    rev: v0.6.0
     hooks:
       - id: corpus-lint
         args: ["--strict"]
@@ -95,9 +98,11 @@ uv run python -m unittest discover -s tests -v
 
 ```text
 src/corpus_lint/
+├── __init__.py        # Public library API & dynamic package version
 ├── models.py          # Severity, Finding, CorpusStats, LintReport
-├── config.py          # Zero-dependency TOML config & custom-rule loader
-├── engine.py          # File discovery, glob excludes, directives & scorecard
+├── config.py          # Zero-dependency TOML config, custom rules & --init-config
+├── baseline.py        # Line-shift-resilient multiset baseline diffing
+├── engine.py          # File discovery, parallel workers, directives & scorecard
 ├── redactor.py        # Safe directive-aware PII & secret redaction (--fix)
 ├── formatters.py      # Text, JSON, SARIF 2.1.0 & GitHub Actions serializers
 ├── cli.py             # CLI entry point & exit codes
@@ -119,4 +124,5 @@ src/corpus_lint/
 - [x] **v0.3** — `--fix` / `--dry-run` PII redaction, SARIF 2.1.0 output (`--format sarif`), and Markdown heading & link checks (`STRUCT-004/005`).
 - [x] **v0.4** — MinHash/LSH near-duplicate detection (`DUP-003`), `.pre-commit-hooks.yaml`, `--exclude` globs, and RAG security hygiene (`SEC-002/003`).
 - [x] **v0.5** — Custom TOML regex rules, Corpus Health Scorecard (`--stats`), and GitHub Actions annotations (`--format github`).
-- [ ] **v0.6** — Baseline diffing (`--baseline` / `--save-baseline`) to fail only on newly introduced issues & parallel directory scanning.
+- [x] **v0.6** — Baseline diffing (`--save-baseline` / `--baseline`), deterministic parallel scanning (`--workers`), `--init-config`, and `--version`.
+- [ ] **v0.7** — Git-diff incremental mode (`--changed-only` / `--since <ref>`) & Markdown table integrity checks (`STRUCT-006`).

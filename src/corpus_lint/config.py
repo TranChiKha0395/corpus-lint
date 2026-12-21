@@ -9,6 +9,37 @@ from corpus_lint.engine import DEFAULT_EXTENSIONS
 from corpus_lint.models import Severity
 from corpus_lint.rules.custom import CustomRegexRule, CustomRuleSpec
 
+STARTER_CONFIG_TOML = """\
+[corpus-lint]
+strict = false
+max_chunk_chars = 2000
+min_dup_chars = 80
+near_dup_threshold = 0.8
+dup_check = true
+workers = 0
+require_meta = []
+ignore_rules = []
+exclude = ["CHANGELOG.md", "drafts/*"]
+extensions = [".md", ".txt", ".rst", ".jsonl"]
+
+# Example organization-specific custom regex rule:
+# [[corpus-lint.custom_rules]]
+# id = "POLICY-001"
+# pattern = "\\\\bINTERNAL\\\\s+ONLY\\\\b"
+# severity = "error"
+# message = "Strip internal-only markers before RAG ingestion"
+# case_insensitive = true
+# extensions = [".md"]
+"""
+
+
+def write_starter_config(path: Path) -> Path:
+    if path.exists():
+        raise FileExistsError(f"Config file already exists: {path.as_posix()}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(STARTER_CONFIG_TOML, encoding="utf-8")
+    return path
+
 
 @dataclass(frozen=True, slots=True)
 class LintConfig:

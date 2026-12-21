@@ -101,6 +101,33 @@ class ConfigAndIgnoreTests(unittest.TestCase):
             self.assertEqual(payload["files_scanned"], 1)
             self.assertEqual(payload["findings"], [])
 
+    def test_init_config_creates_valid_toml_and_refuses_overwrite(self) -> None:
+        from contextlib import redirect_stderr
+
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "corpus-lint.toml"
+
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = main(["--init-config", str(target)])
+            self.assertEqual(code, 0)
+            self.assertTrue(target.is_file())
+
+            cfg = load_config(target)
+            self.assertEqual(cfg.workers, 0)
+            self.assertIn("CHANGELOG.md", cfg.exclude)
+
+            err = io.StringIO()
+            with redirect_stderr(err):
+                code_again = main(["--init-config", str(target)])
+            self.assertEqual(code_again, 2)
+            self.assertIn("already exists", err.getvalue())
+
+            no_path_err = io.StringIO()
+            with redirect_stderr(no_path_err):
+                code_empty = main([])
+            self.assertEqual(code_empty, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

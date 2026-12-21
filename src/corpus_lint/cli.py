@@ -5,8 +5,9 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from corpus_lint import __version__
 from corpus_lint.baseline import apply_baseline, load_baseline, save_baseline
-from corpus_lint.config import load_config
+from corpus_lint.config import load_config, write_starter_config
 from corpus_lint.engine import LintEngine
 from corpus_lint.formatters import format_report
 from corpus_lint.redactor import redact_paths
@@ -30,9 +31,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "paths",
-        nargs="+",
+        nargs="*",
         type=Path,
         help="File(s) or directories to scan.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+    )
+    parser.add_argument(
+        "--init-config",
+        nargs="?",
+        const=Path("corpus-lint.toml"),
+        default=None,
+        type=Path,
+        metavar="PATH",
+        help="Generate a starter corpus-lint.toml config file (default: ./corpus-lint.toml).",
     )
     parser.add_argument(
         "--config",
@@ -137,6 +152,19 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+
+    if args.init_config is not None:
+        try:
+            created = write_starter_config(args.init_config)
+        except OSError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        print(f"Created starter config at {created.as_posix()}")
+        return 0
+
+    if not args.paths:
+        print("error: at least one path is required (or pass --init-config)", file=sys.stderr)
+        return 2
 
     missing = [p for p in args.paths if not p.exists()]
     if missing:
