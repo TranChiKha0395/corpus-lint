@@ -22,6 +22,8 @@ RULE_DESCRIPTIONS: dict[str, str] = {
     "STRUCT-003": "Invalid JSONL row or non-object JSON record.",
     "STRUCT-004": "Markdown heading skips one or more heading levels.",
     "STRUCT-005": "Broken relative Markdown link target.",
+    "STRUCT-006": "Markdown pipe table row column count does not match header.",
+    "STRUCT-007": "Unclosed fenced code block before end of document.",
     "DUP-001": "Duplicate document content across corpus.",
     "DUP-002": "Duplicate paragraph detected across or within documents.",
     "DUP-003": "Near-duplicate paragraph detected via shingle similarity.",

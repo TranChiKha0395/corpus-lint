@@ -56,6 +56,42 @@ class MarkdownStructureTests(unittest.TestCase):
             self.assertEqual(report.findings[0].line, 7)
             self.assertIn("./missing.md", report.findings[0].message)
 
+    def test_markdown_table_column_mismatch_triggers_struct_006(self) -> None:
+        doc_text = (
+            "# Pricing\n\n"
+            "| Plan | Price | Notes |\n"
+            "| :--- | :---: | ---: |\n"
+            "| Free | `$0 | mo` | Includes `a|b` and foo\\|bar |\n"
+            "| Pro | $20 |\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = Path(tmp) / "pricing.md"
+            doc.write_text(doc_text, encoding="utf-8")
+
+            report = LintEngine(
+                rules=(MarkdownStructureRule(),), corpus_rules=()
+            ).scan_paths([doc])
+
+            self.assertEqual(len(report.findings), 1)
+            self.assertEqual(report.findings[0].rule_id, "STRUCT-006")
+            self.assertEqual(report.findings[0].severity, Severity.WARNING)
+            self.assertEqual(report.findings[0].line, 6)
+            self.assertIn("2 column(s); expected 3", report.findings[0].message)
+
+    def test_unclosed_code_fence_triggers_struct_007(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = Path(tmp) / "fence.md"
+            doc.write_text("# Code\n\n```python\nprint('oops')\n", encoding="utf-8")
+
+            report = LintEngine(
+                rules=(MarkdownStructureRule(),), corpus_rules=()
+            ).scan_paths([doc])
+
+            self.assertEqual(len(report.findings), 1)
+            self.assertEqual(report.findings[0].rule_id, "STRUCT-007")
+            self.assertEqual(report.findings[0].severity, Severity.ERROR)
+            self.assertEqual(report.findings[0].line, 3)
+
 
 if __name__ == "__main__":
     unittest.main()
