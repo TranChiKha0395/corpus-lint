@@ -10,6 +10,7 @@ from corpus_lint.baseline import apply_baseline, load_baseline, save_baseline
 from corpus_lint.config import load_config, write_starter_config
 from corpus_lint.engine import LintEngine
 from corpus_lint.formatters import format_report
+from corpus_lint.git_diff import collect_changed_files
 from corpus_lint.redactor import redact_paths
 from corpus_lint.rules import (
     CustomRegexRule,
@@ -147,6 +148,17 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Parallel worker threads for scanning (default: 1; 0 for auto).",
     )
+    parser.add_argument(
+        "--changed-only",
+        action="store_true",
+        help="Scan only git-modified, staged, or untracked files.",
+    )
+    parser.add_argument(
+        "--since",
+        metavar="REF",
+        default=None,
+        help="Scan only files changed since a git ref (e.g. origin/main, HEAD~1).",
+    )
     return parser
 
 
@@ -162,11 +174,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Created starter config at {created.as_posix()}")
         return 0
 
-    if not args.paths:
+    incremental_git = args.changed_only or args.since is not None
+    if not args.paths and not incremental_git:
         print("error: at least one path is required (or pass --init-config)", file=sys.stderr)
         return 2
 
-    missing = [p for p in args.paths if not p.exists()]
+    raw_paths = args.paths if args.paths else [Path(".")]
+    missing = [p for p in raw_paths if not p.exists()]
     if missing:
         for p in missing:
             print(f"error: path not found: {p}", file=sys.stderr)
@@ -177,6 +191,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (OSError, ValueError) as exc:
         print(f"error: failed to load config: {exc}", file=sys.stderr)
         return 2
+
+    if incremental_git:
+        try:
+            scan_targets: list[Path] = collect_changed_files(
+                raw_paths,
+                since=args.since,
+                extensions=cfg.extensions,
+            )
+        except RuntimeError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+    else:
+        scan_targets = raw_paths
 
     strict = cfg.strict if args.strict is None else args.strict
     max_chunk_chars = (
@@ -218,7 +245,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.fix or args.dry_run:
         redactions = redact_paths(
-            args.paths,
+            scan_targets,
             dry_run=args.dry_run,
             extensions=cfg.extensions,
             ignored_rules=ignored_rules,
@@ -266,7 +293,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         exclude_patterns=exclude_patterns,
         workers=workers,
     )
-    report = engine.scan_paths(args.paths)
+    report = engine.scan_paths(scan_targets)
 
     if args.save_baseline is not None:
         save_baseline(args.save_baseline, report.findings)
