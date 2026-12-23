@@ -9,7 +9,7 @@ from corpus_lint import __version__
 from corpus_lint.baseline import apply_baseline, load_baseline, save_baseline
 from corpus_lint.config import load_config, write_starter_config
 from corpus_lint.engine import LintEngine
-from corpus_lint.formatters import format_report
+from corpus_lint.formatters import format_report, format_rules_catalog
 from corpus_lint.git_diff import collect_changed_files
 from corpus_lint.redactor import redact_paths
 from corpus_lint.rules import (
@@ -49,6 +49,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         metavar="PATH",
         help="Generate a starter corpus-lint.toml config file (default: ./corpus-lint.toml).",
+    )
+    parser.add_argument(
+        "--list-rules",
+        action="store_true",
+        help="Print all built-in lint rules (supports --json / --format json) and exit 0.",
     )
     parser.add_argument(
         "--config",
@@ -164,6 +169,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+
+    if args.list_rules:
+        as_json = args.as_json or args.output_format == "json"
+        print(format_rules_catalog(as_json=as_json))
+        return 0
 
     if args.init_config is not None:
         try:

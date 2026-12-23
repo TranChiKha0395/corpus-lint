@@ -9,7 +9,7 @@ Garbage in, garbage out. Before indexing Markdown, text, or JSONL files into a v
 - **PII & Secret Leaks** (`PII-001`, `PII-002`, `SEC-001`) — emails, phone numbers, API tokens (OpenAI, GitHub, AWS, Google, Slack), and PEM private key headers (reported safely without echoing raw values, plus auto-redaction via `--fix`).
 - **RAG Security Hygiene** (`SEC-002`, `SEC-003`) — hidden zero-width / BiDi override / Unicode Tag smuggling characters and suspicious indirect prompt-injection phrases.
 - **Empty / Broken Documents** (`STRUCT-001`, `STRUCT-003`, `ENC-001`) — whitespace-only files, malformed JSONL rows, and invalid UTF-8 encoding (fail-closed).
-- **RAG Chunk & Markdown Hazards** (`STRUCT-002`, `STRUCT-004`, `STRUCT-005`) — oversized unbroken text blocks, skipped Markdown heading levels, and broken local relative links.
+- **RAG Chunk & Markdown Hazards** (`STRUCT-002`, `STRUCT-004`, `STRUCT-005`, `STRUCT-006`, `STRUCT-007`) — oversized unbroken text blocks, skipped Markdown heading levels, broken local links, mismatched GFM pipe table columns, and unclosed code fences.
 - **Duplicate & Near-Duplicate Content** (`DUP-001`, `DUP-002`, `DUP-003`) — exact duplicate documents, repeated paragraphs, and MinHash + LSH fuzzy near-duplicate paragraphs.
 - **Metadata Integrity & Custom Rules** (`META-001`, `META-002`, custom `[[corpus-lint.custom_rules]]`) — YAML frontmatter validation and organization-specific regex rules.
 
@@ -18,16 +18,22 @@ Garbage in, garbage out. Before indexing Markdown, text, or JSONL files into a v
 Requires Python 3.11+ (zero third-party runtime dependencies).
 
 ```bash
+# List all 18 built-in rules (supports --json)
+uv run corpus-lint --list-rules
+
 # Generate a starter corpus-lint.toml in the current directory
 uv run corpus-lint --init-config
 
 # Scan a directory in parallel with a Corpus Health Scorecard & token estimate
 uv run corpus-lint docs/ --workers 0 --stats
 
+# Incremental git-diff scanning (only modified/new docs or changes since a git ref)
+uv run corpus-lint --changed-only --strict
+uv run corpus-lint docs/ --since origin/main --format github
+
 # JSON, SARIF 2.1.0, or GitHub Actions inline PR annotations
 uv run corpus-lint docs/ --format json --stats
 uv run corpus-lint docs/ --format sarif > corpus-lint.sarif
-uv run corpus-lint docs/ --format github --stats
 
 # Incremental adoption on legacy repos (fail only on newly introduced issues)
 uv run corpus-lint docs/ --save-baseline .corpus-lint-baseline.json
@@ -72,7 +78,7 @@ Add to `.pre-commit-config.yaml` to audit knowledge-base docs automatically on e
 ```yaml
 repos:
   - repo: https://github.com/TranChiKha0395/corpus-lint
-    rev: v0.6.0
+    rev: v0.7.0
     hooks:
       - id: corpus-lint
         args: ["--strict"]
@@ -102,9 +108,10 @@ src/corpus_lint/
 ├── models.py          # Severity, Finding, CorpusStats, LintReport
 ├── config.py          # Zero-dependency TOML config, custom rules & --init-config
 ├── baseline.py        # Line-shift-resilient multiset baseline diffing
+├── git_diff.py        # Incremental git-diff file discovery (--changed-only/--since)
 ├── engine.py          # File discovery, parallel workers, directives & scorecard
 ├── redactor.py        # Safe directive-aware PII & secret redaction (--fix)
-├── formatters.py      # Text, JSON, SARIF 2.1.0 & GitHub Actions serializers
+├── formatters.py      # Rule catalog, Text, JSON, SARIF 2.1.0 & GitHub serializers
 ├── cli.py             # CLI entry point & exit codes
 └── rules/
     ├── base.py        # Rule & CorpusRule Protocols
@@ -112,7 +119,7 @@ src/corpus_lint/
     ├── pii.py         # PII & secret detection patterns
     ├── hygiene.py     # Hidden Unicode & indirect prompt-injection checks
     ├── structure.py   # Empty doc, chunk size & JSONL checks
-    ├── markdown.py    # Markdown heading hierarchy & local link checks
+    ├── markdown.py    # Headings, links, GFM tables & code fence checks
     ├── duplicates.py  # Exact + MinHash/LSH near-duplicate detection
     └── frontmatter.py # YAML frontmatter syntax & required-field checks
 ```
@@ -125,4 +132,5 @@ src/corpus_lint/
 - [x] **v0.4** — MinHash/LSH near-duplicate detection (`DUP-003`), `.pre-commit-hooks.yaml`, `--exclude` globs, and RAG security hygiene (`SEC-002/003`).
 - [x] **v0.5** — Custom TOML regex rules, Corpus Health Scorecard (`--stats`), and GitHub Actions annotations (`--format github`).
 - [x] **v0.6** — Baseline diffing (`--save-baseline` / `--baseline`), deterministic parallel scanning (`--workers`), `--init-config`, and `--version`.
-- [ ] **v0.7** — Git-diff incremental mode (`--changed-only` / `--since <ref>`) & Markdown table integrity checks (`STRUCT-006`).
+- [x] **v0.7** — Git-diff incremental mode (`--changed-only` / `--since`), GFM table & code fence checks (`STRUCT-006/007`), and `--list-rules`.
+- [ ] **v0.8** — Stale document freshness checks (`META-003`) & chunk-split token distribution preview (`--preview-chunks`).

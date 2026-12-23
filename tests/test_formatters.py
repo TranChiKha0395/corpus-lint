@@ -88,6 +88,24 @@ class FormatterTests(unittest.TestCase):
         self.assertIn("::notice title=corpus-lint::Scanned 2 file(s)", output[2])
         self.assertIn("Health Score 80/100 (Grade B)", output[2])
 
+    def test_cli_list_rules_text_and_json(self) -> None:
+        text_buf = io.StringIO()
+        with redirect_stdout(text_buf):
+            code_text = main(["--list-rules"])
+        self.assertEqual(code_text, 0)
+        self.assertIn("STRUCT-006", text_buf.getvalue())
+        self.assertIn("STRUCT-007", text_buf.getvalue())
+        self.assertIn("DUP-003", text_buf.getvalue())
+
+        json_buf = io.StringIO()
+        with redirect_stdout(json_buf):
+            code_json = main(["--list-rules", "--json"])
+        self.assertEqual(code_json, 0)
+        rules = json.loads(json_buf.getvalue())
+        ids = {entry["rule_id"] for entry in rules}
+        self.assertEqual(len(rules), 18)
+        self.assertTrue({"ENC-001", "PII-001", "SEC-002", "STRUCT-007", "META-002"} <= ids)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,26 +10,49 @@ from corpus_lint.models import LintReport, Severity
 SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 REPO_URL = "https://github.com/TranChiKha0395/corpus-lint"
 
+RULE_CATALOG: tuple[tuple[str, Severity, str], ...] = (
+    ("ENC-001", Severity.ERROR, "Document is not valid UTF-8."),
+    ("PII-001", Severity.ERROR, "Potential email address detected."),
+    ("PII-002", Severity.ERROR, "Potential phone number detected."),
+    ("SEC-001", Severity.ERROR, "Potential API key, token, or private key detected."),
+    ("SEC-002", Severity.ERROR, "Hidden zero-width, BiDi override, or Unicode Tag characters detected."),
+    ("SEC-003", Severity.WARNING, "Potential indirect prompt-injection phrase detected."),
+    ("STRUCT-001", Severity.ERROR, "Document is empty or contains only whitespace."),
+    ("STRUCT-002", Severity.WARNING, "Unbroken text block exceeds RAG chunk size threshold."),
+    ("STRUCT-003", Severity.ERROR, "Invalid JSONL row or non-object JSON record."),
+    ("STRUCT-004", Severity.WARNING, "Markdown heading skips one or more heading levels."),
+    ("STRUCT-005", Severity.WARNING, "Broken relative Markdown link target."),
+    ("STRUCT-006", Severity.WARNING, "Markdown pipe table row column count does not match header."),
+    ("STRUCT-007", Severity.ERROR, "Unclosed fenced code block before end of document."),
+    ("DUP-001", Severity.WARNING, "Duplicate document content across corpus."),
+    ("DUP-002", Severity.WARNING, "Duplicate paragraph detected across or within documents."),
+    ("DUP-003", Severity.WARNING, "Near-duplicate paragraph detected via shingle similarity."),
+    ("META-001", Severity.ERROR, "Malformed or unterminated YAML frontmatter."),
+    ("META-002", Severity.ERROR, "Missing or empty required YAML frontmatter field."),
+)
+
 RULE_DESCRIPTIONS: dict[str, str] = {
-    "ENC-001": "Document is not valid UTF-8.",
-    "PII-001": "Potential email address detected.",
-    "PII-002": "Potential phone number detected.",
-    "SEC-001": "Potential API key, token, or private key detected.",
-    "SEC-002": "Hidden zero-width, BiDi override, or Unicode Tag characters detected.",
-    "SEC-003": "Potential indirect prompt-injection phrase detected.",
-    "STRUCT-001": "Document is empty or contains only whitespace.",
-    "STRUCT-002": "Unbroken text block exceeds RAG chunk size threshold.",
-    "STRUCT-003": "Invalid JSONL row or non-object JSON record.",
-    "STRUCT-004": "Markdown heading skips one or more heading levels.",
-    "STRUCT-005": "Broken relative Markdown link target.",
-    "STRUCT-006": "Markdown pipe table row column count does not match header.",
-    "STRUCT-007": "Unclosed fenced code block before end of document.",
-    "DUP-001": "Duplicate document content across corpus.",
-    "DUP-002": "Duplicate paragraph detected across or within documents.",
-    "DUP-003": "Near-duplicate paragraph detected via shingle similarity.",
-    "META-001": "Malformed or unterminated YAML frontmatter.",
-    "META-002": "Missing or empty required YAML frontmatter field.",
+    rule_id: desc for rule_id, _, desc in RULE_CATALOG
 }
+
+
+def format_rules_catalog(*, as_json: bool = False) -> str:
+    if as_json:
+        return json.dumps(
+            [
+                {
+                    "rule_id": rule_id,
+                    "severity": str(severity),
+                    "description": desc,
+                }
+                for rule_id, severity, desc in RULE_CATALOG
+            ],
+            indent=2,
+        )
+    lines = [f"{'RULE ID':<12} {'SEVERITY':<9} DESCRIPTION", "-" * 72]
+    for rule_id, severity, desc in RULE_CATALOG:
+        lines.append(f"{rule_id:<12} {str(severity):<9} {desc}")
+    return "\n".join(lines)
 
 
 def _package_version() -> str:
